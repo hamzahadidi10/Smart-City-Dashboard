@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>RFID LED Control</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  body { margin:0; font-family:'Orbitron',sans-serif; background:#0d0d0d; color:#fff; text-align:center; }
+  h1 { padding:40px; text-shadow:0 0 15px #0ff; }
+
+  #rfidPrompt {
+    font-size:2em;
+    padding:30px;
+    border:3px solid #0ff;
+    border-radius:20px;
+    display:inline-block;
+    margin-top:50px;
+    animation:pulse 1.5s infinite;
+    box-shadow:0 0 20px #0ff,0 0 40px #0ff inset;
+  }
+  @keyframes pulse {
+    0% { box-shadow:0 0 10px #0ff,0 0 20px #0ff inset; transform:scale(1);}
+    50%{ box-shadow:0 0 30px #0ff,0 0 60px #0ff inset; transform:scale(1.05);}
+    100%{ box-shadow:0 0 10px #0ff,0 0 20px #0ff inset; transform:scale(1);}
+  }
+
+  .led-row { margin:30px 0; }
+  .led-label { font-size:1.5em; margin-bottom:10px; display:block; color:#0ff; text-shadow:0 0 10px #0ff; }
+
+  .btn-led {
+    padding:12px 20px;
+    margin:5px;
+    font-size:1em;
+    border:2px solid #0ff;
+    border-radius:8px;
+    background:transparent;
+    color:#0ff;
+    cursor:pointer;
+    transition:all 0.3s;
+  }
+  .btn-led:hover { background:#0ff; color:#000; }
+
+  /* Highlight active button */
+  .btn-led.active { background:#0ff; color:#000; box-shadow:0 0 10px #0ff; }
+
+  .locked { opacity:0.3; pointer-events:none; }
+
+  @media screen and (max-width:600px){
+    #rfidPrompt{ font-size:1.5em; padding:20px; }
+    .btn-led{ width:80%; font-size:0.9em; padding:10px; }
+  }
+</style>
+</head>
+<body>
+
+<h1>RFID LED Control</h1>
+
+<div id="rfidPrompt">🔒 Please Scan Your RFID 🔒</div>
+
+<div id="ledButtons" class="locked">
+  <div class="led-row">
+    <span class="led-label">LED 1</span>
+    <button class="btn-led" id="led1ON" onclick="sendLED('led1','ON')">ON</button>
+    <button class="btn-led" id="led1OFF" onclick="sendLED('led1','OFF')">OFF</button>
+    <button class="btn-led" id="led1AUTO" onclick="sendLED('led1','AUTO')">AUTO</button>
+  </div>
+  <div class="led-row">
+    <span class="led-label">LED 2</span>
+    <button class="btn-led" id="led2ON" onclick="sendLED('led2','ON')">ON</button>
+    <button class="btn-led" id="led2OFF" onclick="sendLED('led2','OFF')">OFF</button>
+    <button class="btn-led" id="led2AUTO" onclick="sendLED('led2','AUTO')">AUTO</button>
+  </div>
+  <div class="led-row">
+    <span class="led-label">LED 3</span>
+    <button class="btn-led" id="led3ON" onclick="sendLED('led3','ON')">ON</button>
+    <button class="btn-led" id="led3OFF" onclick="sendLED('led3','OFF')">OFF</button>
+    <button class="btn-led" id="led3AUTO" onclick="sendLED('led3','AUTO')">AUTO</button>
+  </div>
+</div>
+
+<script>
+  const client = mqtt.connect('wss://mqtt-dashboard.com:8884/mqtt');
+
+  const rfidTopic='master/rfid';
+  const ledStatusTopics = { 'slave/led1':'led1', 'slave/led2':'led2', 'slave/led3':'led3' };
+  const ledControlTopics = { 'led1':'turn/led1', 'led2':'turn/led2', 'led3':'turn/led3' };
+  const ledState = { 'led1':'OFF', 'led2':'OFF', 'led3':'OFF' }; // track status
+
+  client.on('connect', ()=>{
+    client.subscribe(rfidTopic);
+    Object.keys(ledStatusTopics).forEach(t => client.subscribe(t));
+  });
+
+  // Unlock buttons on RFID scan & update LED states
+  client.on('message', (topic,message)=>{
+    const msg = message.toString();
+    // Unlock buttons
+    if(topic===rfidTopic){
+      document.getElementById('ledButtons').classList.remove('locked');
+      document.getElementById('rfidPrompt').style.display='none';
+    }
+    // Update LED buttons status
+    for(const t in ledStatusTopics){
+      if(topic===t){
+        const led = ledStatusTopics[t];
+        ledState[led] = msg.toUpperCase();
+        updateLEDButtons(led, msg.toUpperCase());
+      }
+    }
+  });
+
+  function sendLED(led, value){
+    const topic = ledControlTopics[led];
+    client.publish(topic, value); // publish ON/OFF/AUTO
+    ledState[led] = value;
+    updateLEDButtons(led,value);
+  }
+
+  function updateLEDButtons(led,value){
+    ['ON','OFF','AUTO'].forEach(v=>{
+      const btn = document.getElementById(led+v);
+      if(v===value) btn.classList.add('active');
+      else btn.classList.remove('active');
+    });
+  }
+</script>
+
+</body>
+</html>

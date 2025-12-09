@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Cyberpunk IoT Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  /* --- Reset & Body --- */
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family:'Orbitron',sans-serif; background:#0b0b0b; color:#fff; }
+
+  /* --- Header --- */
+  header {
+    text-align:center;
+    font-size:3rem;
+    padding:30px 20px;
+    color:#0ff;
+    text-shadow:0 0 10px #0ff,0 0 20px #0ff,0 0 40px #0ff;
+  }
+
+  /* --- Grid Layout --- */
+  .container { max-width:1200px; margin:0 auto; padding:20px; }
+  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px,1fr)); gap:25px; }
+
+  /* --- Sensor Cards --- */
+  .card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(0,255,255,0.3);
+    border-radius: 20px;
+    backdrop-filter: blur(10px);
+    padding:25px;
+    text-align:center;
+    box-shadow:0 0 20px #0ff,0 0 40px #0ff inset;
+    transition: transform 0.3s;
+  }
+  .card:hover { transform:scale(1.05); }
+  .card h2 { font-size:1.8rem; color:#0ff; margin-bottom:15px; text-shadow:0 0 10px #0ff; }
+  .card p { font-size:2rem; color:#0ff; margin-top:10px; text-shadow:0 0 10px #0ff; }
+
+  /* --- LED Lamps --- */
+  .leds { display:flex; justify-content:center; flex-wrap:wrap; gap:50px; margin:50px 0; }
+  .lamp {
+    width:70px; height:100px; border-radius:50% 50% 45% 45%;
+    background: radial-gradient(circle at 30% 30%, #222 0%, #000 70%);
+    box-shadow: inset 0 0 20px #000,0 0 20px #000;
+    position:relative;
+  }
+  .lamp::after {
+    content:'';
+    position:absolute;
+    top:10%; left:50%;
+    transform:translateX(-50%);
+    width:25px; height:50px;
+    border-radius:50%;
+    opacity:0;
+    background:radial-gradient(circle at 50%50,#f00 0%,#000 80%);
+    transition:opacity 0.3s, box-shadow 0.3s;
+  }
+  .lamp.on::after { opacity:1; }
+  .lamp.red.on::after { background:radial-gradient(circle at 50%50,#f00 0%,#000 80%); box-shadow:0 0 25px #f00,0 0 50px #f00 inset;}
+  .lamp.green.on::after { background:radial-gradient(circle at 50%50,#0f0 0%,#000 80%); box-shadow:0 0 25px #0f0,0 0 50px #0f0 inset;}
+  .lamp.blue.on::after { background:radial-gradient(circle at 50%50,#0ff 0%,#000 80%); box-shadow:0 0 25px #0ff,0 0 50px #0ff inset;}
+
+  /* --- Test LEDs Button --- */
+  .btn-test {
+    display:block;
+    margin:0 auto 50px;
+    padding:20px 40px;
+    font-size:1.5rem;
+    color:#0ff;
+    border:3px solid #0ff;
+    border-radius:15px;
+    background:transparent;
+    cursor:pointer;
+    text-shadow:0 0 10px #0ff;
+    transition: all 0.3s;
+  }
+  .btn-test:hover {
+    background:#0ff;
+    color:#000;
+    box-shadow:0 0 20px #0ff,0 0 40px #0ff inset;
+  }
+
+  /* --- Responsive --- */
+  @media screen and (max-width:768px){
+    header { font-size:2.2rem; padding:20px; }
+    .leds { gap:30px; }
+    .lamp { width:50px; height:75px; }
+    .btn-test { width:80%; font-size:1.2rem; padding:15px 25px; }
+  }
+  @media screen and (max-width:480px){
+    header { font-size:1.8rem; padding:15px; }
+    .lamp { width:40px; height:60px; }
+    .card h2 { font-size:1.4rem; }
+    .card p { font-size:1.6rem; }
+    .btn-test { font-size:1rem; padding:12px 20px; }
+  }
+</style>
+</head>
+<body>
+
+<header>Smart City IoT Dashboard</header>
+<div class="container">
+  <div class="grid">
+    <div class="card">
+      <h2>Temperature</h2>
+      <canvas id="tempChart"></canvas>
+      <p id="tempValue">-- °C</p>
+    </div>
+    <div class="card">
+      <h2>Humidity</h2>
+      <canvas id="humChart"></canvas>
+      <p id="humValue">-- %</p>
+    </div>
+    <div class="card">
+      <h2>Light</h2>
+      <canvas id="lightChart"></canvas>
+      <p id="lightValue">-- lx</p>
+    </div>
+  </div>
+
+  <div class="leds">
+    <div class="lamp red" id="led1"></div>
+    <div class="lamp green" id="led2"></div>
+    <div class="lamp blue" id="led3"></div>
+  </div>
+
+  <button class="btn-test" onclick="window.location.href='rfid.html'">Test LEDs</button>
+</div>
+
+<script>
+  // --- MQTT Connection ---
+  const client = mqtt.connect('wss://mqtt-dashboard.com:8884/mqtt'); // your broker
+  const topics = {
+    temp:'master/temp',
+    hum:'master/hum',
+    light:'master/light',
+    led1:'slave/led1',
+    led2:'slave/led2',
+    led3:'slave/led3'
+  };
+
+  const tempData=[], humData=[], lightData=[];
+  const maxPoints = 30;
+
+  // --- Chart.js ---
+  const tempChart = new Chart(document.getElementById('tempChart').getContext('2d'), {
+    type:'line',
+    data:{labels:[], datasets:[{label:'°C',data:[],borderColor:'#f00',backgroundColor:'rgba(255,0,0,0.2)',tension:0.4}]},
+    options:{responsive:true, maintainAspectRatio:true, animation:{duration:0}, scales:{x:{display:false},y:{beginAtZero:true}}}
+  });
+  const humChart = new Chart(document.getElementById('humChart').getContext('2d'), {
+    type:'line',
+    data:{labels:[], datasets:[{label:'%',data:[],borderColor:'#0ff',backgroundColor:'rgba(0,255,255,0.2)',tension:0.4}]},
+    options:{responsive:true, maintainAspectRatio:true, animation:{duration:0}, scales:{x:{display:false},y:{beginAtZero:true}}}
+  });
+  const lightChart = new Chart(document.getElementById('lightChart').getContext('2d'), {
+    type:'line',
+    data:{labels:[], datasets:[{label:'lx',data:[],borderColor:'#ff0',backgroundColor:'rgba(255,255,0,0.2)',tension:0.4}]},
+    options:{responsive:true, maintainAspectRatio:true, animation:{duration:0}, scales:{x:{display:false},y:{beginAtZero:true}}}
+  });
+
+  client.on('connect', ()=>{ Object.values(topics).forEach(t=>client.subscribe(t)); });
+
+  client.on('message', (topic,message)=>{
+    const value = message.toString();
+    const time = new Date().toLocaleTimeString();
+
+    if(topic === topics.temp) { document.getElementById('tempValue').innerText = value+' °C'; updateChart(tempChart,tempData,value,time);}
+    if(topic === topics.hum) { document.getElementById('humValue').innerText = value+' %'; updateChart(humChart,humData,value,time);}
+    if(topic === topics.light) { document.getElementById('lightValue').innerText = value+' lx'; updateChart(lightChart,lightData,value,time);}
+    if(topic === topics.led1) toggleLamp('led1',value);
+    if(topic === topics.led2) toggleLamp('led2',value);
+    if(topic === topics.led3) toggleLamp('led3',value);
+  });
+
+  function updateChart(chart,dataArray,value,label){
+    dataArray.push(value); if(dataArray.length>maxPoints) dataArray.shift();
+    chart.data.datasets[0].data = dataArray;
+    chart.data.labels.push(label); if(chart.data.labels.length>maxPoints) chart.data.labels.shift();
+    chart.update();
+  }
+
+  function toggleLamp(id,state){
+    const lamp = document.getElementById(id);
+    if(state.toLowerCase() === 'on') lamp.classList.add('on');
+    else lamp.classList.remove('on');
+  }
+</script>
+
+</body>
+</html>
