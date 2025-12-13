@@ -2,80 +2,548 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>RFID LED Control</title>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-  body { margin:0; font-family:'Orbitron',sans-serif; background:#0d0d0d; color:#fff; text-align:center; }
-  h1 { padding:40px; text-shadow:0 0 15px #0ff; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background-size: 400% 400%;
+    animation: gradientShift 15s ease infinite;
+    min-height: 100vh;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  
+  @keyframes gradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
 
+  /* --- Header --- */
+  header {
+    text-align: center;
+    padding: 40px 20px;
+    margin-bottom: 30px;
+    animation: fadeInDown 0.8s ease-out;
+  }
+  
+  @keyframes fadeInDown {
+    from {
+      opacity: 0;
+      transform: translateY(-30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  header h1 {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 8px;
+    letter-spacing: -0.5px;
+    text-shadow: 0 2px 20px rgba(0, 0, 0, 0.3);
+  }
+  
+  header p {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 1rem;
+    font-weight: 400;
+  }
+
+  /* --- Container --- */
+  .container {
+    max-width: 800px;
+    width: 100%;
+  }
+
+  /* --- RFID Prompt --- */
   #rfidPrompt {
-    font-size:2em;
-    padding:30px;
-    border:3px solid #0ff;
-    border-radius:20px;
-    display:inline-block;
-    margin-top:50px;
-    animation:pulse 1.5s infinite;
-    box-shadow:0 0 20px #0ff,0 0 40px #0ff inset;
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    padding: 40px;
+    border-radius: 16px;
+    text-align: center;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    margin-bottom: 30px;
+    animation: pulse 2s infinite, fadeInScale 0.6s ease-out;
   }
+  
+  @keyframes fadeInScale {
+    from {
+      opacity: 0;
+      transform: scale(0.9);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+  
+  #rfidPrompt .icon {
+    font-size: 4rem;
+    margin-bottom: 16px;
+    animation: lockSpin 3s ease-in-out infinite;
+  }
+  
+  @keyframes lockSpin {
+    0%, 100% { transform: rotate(0deg); }
+    25% { transform: rotate(-10deg); }
+    75% { transform: rotate(10deg); }
+  }
+  
+  #rfidPrompt h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+  
+  #rfidPrompt p {
+    color: #718096;
+    font-size: 1rem;
+  }
+  
   @keyframes pulse {
-    0% { box-shadow:0 0 10px #0ff,0 0 20px #0ff inset; transform:scale(1);}
-    50%{ box-shadow:0 0 30px #0ff,0 0 60px #0ff inset; transform:scale(1.05);}
-    100%{ box-shadow:0 0 10px #0ff,0 0 20px #0ff inset; transform:scale(1);}
+    0%, 100% { 
+      transform: scale(1);
+      box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+    }
+    50% { 
+      transform: scale(1.02);
+      box-shadow: 0 15px 60px rgba(102, 126, 234, 0.3);
+    }
   }
 
-  .led-row { margin:30px 0; }
-  .led-label { font-size:1.5em; margin-bottom:10px; display:block; color:#0ff; text-shadow:0 0 10px #0ff; }
+  /* --- LED Control Panel --- */
+  #ledButtons {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border-radius: 16px;
+    padding: 32px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+    transition: opacity 0.3s ease;
+    animation: fadeInUp 0.8s ease-out;
+  }
+  
+  @keyframes fadeInUp {
+    from {
+      opacity: 0;
+      transform: translateY(30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  #ledButtons.locked {
+    opacity: 0.4;
+    pointer-events: none;
+  }
+  
+  .panel-header {
+    text-align: center;
+    margin-bottom: 32px;
+  }
+  
+  .panel-header h2 {
+    font-size: 1.75rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+  }
+  
+  .panel-header p {
+    color: #718096;
+    font-size: 0.9375rem;
+  }
 
+  /* --- LED Row --- */
+  .led-row {
+    padding: 24px;
+    margin-bottom: 16px;
+    border-radius: 12px;
+    background: #f7fafc;
+    border: 2px solid #e2e8f0;
+    transition: all 0.3s ease;
+    animation: slideIn 0.5s ease-out backwards;
+  }
+  
+  .led-row:nth-child(1) { animation-delay: 0.1s; }
+  .led-row:nth-child(2) { animation-delay: 0.2s; }
+  .led-row:nth-child(3) { animation-delay: 0.3s; }
+  
+  @keyframes slideIn {
+    from {
+      opacity: 0;
+      transform: translateX(-30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateX(0);
+    }
+  }
+  
+  .led-row:last-child {
+    margin-bottom: 0;
+  }
+  
+  .led-row:hover {
+    border-color: #667eea;
+    background: #edf2f7;
+    transform: translateX(5px);
+    box-shadow: 0 5px 15px rgba(102, 126, 234, 0.1);
+  }
+  
+  .led-label {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #2d3748;
+    margin-bottom: 16px;
+  }
+  
+  .led-indicator {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #cbd5e0;
+    transition: all 0.3s ease;
+    box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7);
+  }
+  
+  .led-indicator.active {
+    background: #fbbf24;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.6);
+    animation: indicatorPulse 2s ease-in-out infinite;
+  }
+  
+  @keyframes indicatorPulse {
+    0%, 100% {
+      box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7);
+    }
+    50% {
+      box-shadow: 0 0 0 8px rgba(251, 191, 36, 0);
+    }
+  }
+
+  /* --- Control Buttons --- */
+  .btn-group {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  
   .btn-led {
-    padding:12px 20px;
-    margin:5px;
-    font-size:1em;
-    border:2px solid #0ff;
-    border-radius:8px;
-    background:transparent;
-    color:#0ff;
-    cursor:pointer;
-    transition:all 0.3s;
+    flex: 1;
+    min-width: 80px;
+    padding: 12px 20px;
+    font-size: 0.9375rem;
+    font-weight: 600;
+    border: 2px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #4a5568;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    font-family: inherit;
+    position: relative;
+    overflow: hidden;
   }
-  .btn-led:hover { background:#0ff; color:#000; }
+  
+  .btn-led::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: rgba(102, 126, 234, 0.1);
+    transform: translate(-50%, -50%);
+    transition: width 0.6s, height 0.6s;
+  }
+  
+  .btn-led:hover::before {
+    width: 200px;
+    height: 200px;
+  }
+  
+  .btn-led:hover {
+    border-color: #667eea;
+    background: #f7fafc;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.2);
+  }
+  
+  .btn-led:active {
+    transform: translateY(0);
+  }
+  
+  .btn-led.active {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: #ffffff;
+    border-color: transparent;
+    box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    animation: activeGlow 2s ease-in-out infinite;
+  }
+  
+  @keyframes activeGlow {
+    0%, 100% {
+      box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+    50% {
+      box-shadow: 0 6px 20px rgba(102, 126, 234, 0.6);
+    }
+  }
 
-  /* Highlight active button */
-  .btn-led.active { background:#0ff; color:#000; box-shadow:0 0 10px #0ff; }
+  /* --- Back Button --- */
+  .btn-back {
+    display: block;
+    width: 100%;
+    max-width: 300px;
+    margin: 24px auto 0;
+    padding: 14px 32px;
+    font-size: 1rem;
+    font-weight: 600;
+    color: #ffffff;
+    border: 2px solid rgba(255, 255, 255, 0.3);
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(10px);
+    cursor: pointer;
+    transition: all 0.3s ease;
+    text-decoration: none;
+    text-align: center;
+    font-family: inherit;
+    position: relative;
+    overflow: hidden;
+  }
+  
+  .btn-back::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    transform: translate(-50%, -50%);
+    transition: width 0.6s, height 0.6s;
+  }
+  
+  .btn-back:hover::before {
+    width: 300px;
+    height: 300px;
+  }
+  
+  .btn-back:hover {
+    background: rgba(255, 255, 255, 0.25);
+    border-color: rgba(255, 255, 255, 0.6);
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.2);
+  }
 
-  .locked { opacity:0.3; pointer-events:none; }
-
-  @media screen and (max-width:600px){
-    #rfidPrompt{ font-size:1.5em; padding:20px; }
-    .btn-led{ width:80%; font-size:0.9em; padding:10px; }
+  /* --- Responsive --- */
+  @media screen and (max-width: 768px) {
+    body {
+      padding: 16px;
+    }
+    
+    header h1 {
+      font-size: 2rem;
+    }
+    
+    #rfidPrompt {
+      padding: 32px 24px;
+    }
+    
+    #rfidPrompt .icon {
+      font-size: 3rem;
+    }
+    
+    #rfidPrompt h2 {
+      font-size: 1.25rem;
+    }
+    
+    #ledButtons {
+      padding: 24px;
+    }
+    
+    .panel-header h2 {
+      font-size: 1.5rem;
+    }
+    
+    .led-row {
+      padding: 20px;
+    }
+    
+    .btn-group {
+      gap: 8px;
+    }
+    
+    .btn-led {
+      min-width: 70px;
+      padding: 10px 16px;
+      font-size: 0.875rem;
+    }
+  }
+  
+  @media screen and (max-width: 480px) {
+    body {
+      padding: 12px;
+    }
+    
+    header {
+      padding: 24px 12px;
+    }
+    
+    header h1 {
+      font-size: 1.75rem;
+    }
+    
+    header p {
+      font-size: 0.875rem;
+    }
+    
+    #rfidPrompt {
+      padding: 24px 20px;
+    }
+    
+    #rfidPrompt .icon {
+      font-size: 2.5rem;
+    }
+    
+    #rfidPrompt h2 {
+      font-size: 1.125rem;
+    }
+    
+    #rfidPrompt p {
+      font-size: 0.875rem;
+    }
+    
+    #ledButtons {
+      padding: 20px;
+    }
+    
+    .panel-header {
+      margin-bottom: 24px;
+    }
+    
+    .panel-header h2 {
+      font-size: 1.25rem;
+    }
+    
+    .panel-header p {
+      font-size: 0.875rem;
+    }
+    
+    .led-row {
+      padding: 16px;
+      margin-bottom: 12px;
+    }
+    
+    .led-label {
+      font-size: 1rem;
+      margin-bottom: 12px;
+    }
+    
+    .btn-group {
+      flex-direction: column;
+      gap: 8px;
+    }
+    
+    .btn-led {
+      width: 100%;
+      min-width: auto;
+      padding: 12px;
+    }
+    
+    .btn-back {
+      margin-top: 20px;
+      padding: 12px 24px;
+      font-size: 0.9375rem;
+    }
   }
 </style>
 </head>
 <body>
 
-<h1>RFID LED Control</h1>
+<header>
+  <h1>Lamp Control Panel</h1>
+  <p>Secure access with RFID authentication</p>
+</header>
 
-<div id="rfidPrompt">🔒 Please Scan Your RFID 🔒</div>
+<div class="container">
+  <div id="rfidPrompt">
+    <div class="icon">🔐</div>
+    <h2>Authentication Required</h2>
+    <p>Please scan your RFID card to continue</p>
+  </div>
 
-<div id="ledButtons" class="locked">
-  <div class="led-row">
-    <span class="led-label">LED 1</span>
-    <button class="btn-led" id="led1ON" onclick="sendLED('led1','ON')">ON</button>
-    <button class="btn-led" id="led1OFF" onclick="sendLED('led1','OFF')">OFF</button>
-    <button class="btn-led" id="led1AUTO" onclick="sendLED('led1','AUTO')">AUTO</button>
-  </div>
-  <div class="led-row">
-    <span class="led-label">LED 2</span>
-    <button class="btn-led" id="led2ON" onclick="sendLED('led2','ON')">ON</button>
-    <button class="btn-led" id="led2OFF" onclick="sendLED('led2','OFF')">OFF</button>
-    <button class="btn-led" id="led2AUTO" onclick="sendLED('led2','AUTO')">AUTO</button>
-  </div>
-  <div class="led-row">
-    <span class="led-label">LED 3</span>
-    <button class="btn-led" id="led3ON" onclick="sendLED('led3','ON')">ON</button>
-    <button class="btn-led" id="led3OFF" onclick="sendLED('led3','OFF')">OFF</button>
-    <button class="btn-led" id="led3AUTO" onclick="sendLED('led3','AUTO')">AUTO</button>
+  <div id="ledButtons" class="locked">
+    <div class="panel-header">
+      <h2>Lamp Controls</h2>
+      <p>Manage your lamp devices</p>
+    </div>
+
+    <div class="led-row">
+      <div class="led-label">
+        <span class="led-indicator"></span>
+        <span>Lamp 1</span>
+      </div>
+      <div class="btn-group">
+        <button class="btn-led" id="led1ON" onclick="sendLED('led1','ON')">ON</button>
+        <button class="btn-led" id="led1OFF" onclick="sendLED('led1','OFF')">OFF</button>
+        <button class="btn-led" id="led1AUTO" onclick="sendLED('led1','AUTO')">AUTO</button>
+      </div>
+    </div>
+
+    <div class="led-row">
+      <div class="led-label">
+        <span class="led-indicator"></span>
+        <span>Lamp 2</span>
+      </div>
+      <div class="btn-group">
+        <button class="btn-led" id="led2ON" onclick="sendLED('led2','ON')">ON</button>
+        <button class="btn-led" id="led2OFF" onclick="sendLED('led2','OFF')">OFF</button>
+        <button class="btn-led" id="led2AUTO" onclick="sendLED('led2','AUTO')">AUTO</button>
+      </div>
+    </div>
+
+    <div class="led-row">
+      <div class="led-label">
+        <span class="led-indicator"></span>
+        <span>Lamp 3</span>
+      </div>
+      <div class="btn-group">
+        <button class="btn-led" id="led3ON" onclick="sendLED('led3','ON')">ON</button>
+        <button class="btn-led" id="led3OFF" onclick="sendLED('led3','OFF')">OFF</button>
+        <button class="btn-led" id="led3AUTO" onclick="sendLED('led3','AUTO')">AUTO</button>
+      </div>
+    </div>
+
+    <button class="btn-back" onclick="window.location.href='index.html'">← Back to Dashboard</button>
   </div>
 </div>
 
@@ -85,36 +553,37 @@
   const rfidTopic='master/rfid';
   const ledStatusTopics = { 'slave/led1':'led1', 'slave/led2':'led2', 'slave/led3':'led3' };
   const ledControlTopics = { 'led1':'turn/led1', 'led2':'turn/led2', 'led3':'turn/led3' };
-  const ledState = { 'led1':'OFF', 'led2':'OFF', 'led3':'OFF' }; // track status
+  const ledState = { 'led1':'OFF', 'led2':'OFF', 'led3':'OFF' };
 
   client.on('connect', ()=>{
     client.subscribe(rfidTopic);
     Object.keys(ledStatusTopics).forEach(t => client.subscribe(t));
   });
 
-  // Unlock buttons on RFID scan & update LED states
   client.on('message', (topic,message)=>{
     const msg = message.toString();
-    // Unlock buttons
+    
     if(topic===rfidTopic){
       document.getElementById('ledButtons').classList.remove('locked');
       document.getElementById('rfidPrompt').style.display='none';
     }
-    // Update LED buttons status
+    
     for(const t in ledStatusTopics){
       if(topic===t){
         const led = ledStatusTopics[t];
         ledState[led] = msg.toUpperCase();
         updateLEDButtons(led, msg.toUpperCase());
+        updateIndicator(led, msg.toUpperCase());
       }
     }
   });
 
   function sendLED(led, value){
     const topic = ledControlTopics[led];
-    client.publish(topic, value); // publish ON/OFF/AUTO
+    client.publish(topic, value);
     ledState[led] = value;
     updateLEDButtons(led,value);
+    updateIndicator(led, value);
   }
 
   function updateLEDButtons(led,value){
@@ -123,6 +592,16 @@
       if(v===value) btn.classList.add('active');
       else btn.classList.remove('active');
     });
+  }
+
+  function updateIndicator(led, value){
+    const ledNum = led.replace('led', '');
+    const indicator = document.querySelectorAll('.led-row')[ledNum - 1].querySelector('.led-indicator');
+    if(value === 'ON'){
+      indicator.classList.add('active');
+    } else {
+      indicator.classList.remove('active');
+    }
   }
 </script>
 
