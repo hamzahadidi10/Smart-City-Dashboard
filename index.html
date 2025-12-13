@@ -2,106 +2,434 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<title>Cyberpunk IoT Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart City IoT Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
-<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   /* --- Reset & Body --- */
   * { box-sizing:border-box; margin:0; padding:0; }
-  body { font-family:'Orbitron',sans-serif; background:#0b0b0b; color:#fff; }
+  body { 
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background-size: 400% 400%;
+    animation: gradientShift 15s ease infinite;
+    min-height: 100vh;
+    padding: 20px;
+  }
+  
+  @keyframes gradientShift {
+    0% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+    100% { background-position: 0% 50%; }
+  }
 
   /* --- Header --- */
   header {
-    text-align:center;
-    font-size:3rem;
-    padding:30px 20px;
-    color:#0ff;
-    text-shadow:0 0 10px #0ff,0 0 20px #0ff,0 0 40px #0ff;
+    text-align: center;
+    padding: 40px 20px;
+    margin-bottom: 30px;
+    animation: fadeInDown 0.8s ease-out;
+  }
+  
+  @keyframes fadeInDown {
+    from {
+      opacity: 0;
+      transform: translateY(-30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+  
+  header h1 {
+    font-size: 2.5rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 8px;
+    letter-spacing: -0.5px;
+    text-shadow: 0 2px 20px rgba(0, 0, 0, 0.3);
+  }
+  
+  header p {
+    color: rgba(255, 255, 255, 0.9);
+    font-size: 1rem;
+    font-weight: 400;
+  }
+
+  /* --- Container --- */
+  .container { 
+    max-width: 1400px;
+    margin: 0 auto;
   }
 
   /* --- Grid Layout --- */
-  .container { max-width:1200px; margin:0 auto; padding:20px; }
-  .grid { display:grid; grid-template-columns: repeat(auto-fit, minmax(250px,1fr)); gap:25px; }
+  .grid { 
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 24px;
+    margin-bottom: 40px;
+    animation: fadeInUp 0.8s ease-out 0.2s backwards;
+  }
+  
+  @keyframes fadeInUp {
+    from {
+      opacity: 0;
+      transform: translateY(30px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
 
   /* --- Sensor Cards --- */
   .card {
-    background: rgba(255,255,255,0.05);
-    border: 1px solid rgba(0,255,255,0.3);
-    border-radius: 20px;
+    background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(10px);
-    padding:25px;
-    text-align:center;
-    box-shadow:0 0 20px #0ff,0 0 40px #0ff inset;
-    transition: transform 0.3s;
+    border-radius: 16px;
+    padding: 28px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+    transition: transform 0.3s ease, box-shadow 0.3s ease;
+    position: relative;
+    overflow: hidden;
   }
-  .card:hover { transform:scale(1.05); }
-  .card h2 { font-size:1.8rem; color:#0ff; margin-bottom:15px; text-shadow:0 0 10px #0ff; }
-  .card p { font-size:2rem; color:#0ff; margin-top:10px; text-shadow:0 0 10px #0ff; }
+  
+  .card::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent);
+    transition: left 0.5s ease;
+  }
+  
+  .card:hover::before {
+    left: 100%;
+  }
+  
+  .card:hover {
+    transform: translateY(-8px) scale(1.02);
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.2);
+  }
+  
+  .card h2 {
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #667eea;
+    margin-bottom: 20px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  
+  .card p {
+    font-size: 2.5rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-top: 16px;
+    text-align: center;
+    animation: pulse 2s ease-in-out infinite;
+  }
+  
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.8; }
+  }
+  
+  .card canvas {
+    margin: 8px 0;
+  }
+
+  /* --- LED Control Section --- */
+  .led-section {
+    background: rgba(255, 255, 255, 0.95);
+    backdrop-filter: blur(10px);
+    border-radius: 16px;
+    padding: 32px;
+    box-shadow: 0 10px 40px rgba(0, 0, 0, 0.15);
+    margin-bottom: 24px;
+    animation: fadeInUp 0.8s ease-out 0.4s backwards;
+  }
+  
+  .led-section h2 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 24px;
+    text-align: center;
+  }
 
   /* --- LED Lamps --- */
-  .leds { display:flex; justify-content:center; flex-wrap:wrap; gap:50px; margin:50px 0; }
+  .leds {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 60px;
+    padding: 40px 20px;
+    flex-wrap: wrap;
+  }
+  
+  .lamp-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  
+  .lamp-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: #4a5568;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  
   .lamp {
-    width:70px; height:100px; border-radius:50% 50% 45% 45%;
-    background: radial-gradient(circle at 30% 30%, #222 0%, #000 70%);
-    box-shadow: inset 0 0 20px #000,0 0 20px #000;
-    position:relative;
+    width: 80px;
+    height: 120px;
+    border-radius: 50% 50% 45% 45%;
+    background: linear-gradient(135deg, #e2e8f0 0%, #cbd5e0 100%);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.1);
+    position: relative;
+    transition: all 0.4s ease;
+    animation: lampFloat 3s ease-in-out infinite;
   }
+  
+  @keyframes lampFloat {
+    0%, 100% { transform: translateY(0px); }
+    50% { transform: translateY(-10px); }
+  }
+  
   .lamp::after {
-    content:'';
-    position:absolute;
-    top:10%; left:50%;
-    transform:translateX(-50%);
-    width:25px; height:50px;
-    border-radius:50%;
-    opacity:0;
-    background:radial-gradient(circle at 50%50,#f00 0%,#000 80%);
-    transition:opacity 0.3s, box-shadow 0.3s;
+    content: '';
+    position: absolute;
+    top: 15%;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 35px;
+    height: 60px;
+    border-radius: 50%;
+    opacity: 0;
+    transition: opacity 0.4s ease, box-shadow 0.4s ease;
   }
-  .lamp.on::after { opacity:1; }
-  .lamp.red.on::after { background:radial-gradient(circle at 50%50,#f00 0%,#000 80%); box-shadow:0 0 25px #f00,0 0 50px #f00 inset;}
-  .lamp.green.on::after { background:radial-gradient(circle at 50%50,#0f0 0%,#000 80%); box-shadow:0 0 25px #0f0,0 0 50px #0f0 inset;}
-  .lamp.blue.on::after { background:radial-gradient(circle at 50%50,#0ff 0%,#000 80%); box-shadow:0 0 25px #0ff,0 0 50px #0ff inset;}
+  
+  .lamp.on::after {
+    opacity: 1;
+    animation: glowPulse 2s ease-in-out infinite;
+  }
+  
+  @keyframes glowPulse {
+    0%, 100% {
+      box-shadow: 0 0 20px rgba(251, 191, 36, 0.6), 0 0 40px rgba(251, 191, 36, 0.3);
+    }
+    50% {
+      box-shadow: 0 0 40px rgba(251, 191, 36, 0.9), 0 0 80px rgba(251, 191, 36, 0.5);
+    }
+  }
+  
+  .lamp.on::after {
+    background: radial-gradient(circle at 50% 50%, #fbbf24 0%, #f59e0b 80%);
+    box-shadow: 0 0 30px rgba(251, 191, 36, 0.8), 0 0 60px rgba(251, 191, 36, 0.4);
+  }
+  
+  .lamp.on {
+    box-shadow: 0 8px 30px rgba(251, 191, 36, 0.4);
+  }
 
-  /* --- Test LEDs Button --- */
+  /* --- Button --- */
   .btn-test {
-    display:block;
-    margin:0 auto 50px;
-    padding:20px 40px;
-    font-size:1.5rem;
-    color:#0ff;
-    border:3px solid #0ff;
-    border-radius:15px;
-    background:transparent;
-    cursor:pointer;
-    text-shadow:0 0 10px #0ff;
-    transition: all 0.3s;
+    display: block;
+    margin: 0 auto;
+    padding: 16px 48px;
+    font-size: 1.125rem;
+    font-weight: 600;
+    color: #ffffff;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    background-size: 200% 200%;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+    text-decoration: none;
+    font-family: inherit;
+    position: relative;
+    overflow: hidden;
   }
+  
+  .btn-test::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 0;
+    height: 0;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    transform: translate(-50%, -50%);
+    transition: width 0.6s, height 0.6s;
+  }
+  
+  .btn-test:hover::before {
+    width: 300px;
+    height: 300px;
+  }
+  
   .btn-test:hover {
-    background:#0ff;
-    color:#000;
-    box-shadow:0 0 20px #0ff,0 0 40px #0ff inset;
+    transform: translateY(-3px) scale(1.05);
+    box-shadow: 0 8px 25px rgba(102, 126, 234, 0.6);
+    animation: buttonGlow 1.5s ease-in-out infinite;
+  }
+  
+  @keyframes buttonGlow {
+    0%, 100% {
+      box-shadow: 0 8px 25px rgba(102, 126, 234, 0.6);
+    }
+    50% {
+      box-shadow: 0 8px 35px rgba(102, 126, 234, 0.8);
+    }
+  }
+  
+  .btn-test:active {
+    transform: translateY(-1px) scale(1.02);
+  }
+
+  /* --- Status Badge --- */
+  .status-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  
+  .status-connected {
+    background: #c6f6d5;
+    color: #22543d;
+  }
+  
+  .status-disconnected {
+    background: #fed7d7;
+    color: #742a2a;
   }
 
   /* --- Responsive --- */
-  @media screen and (max-width:768px){
-    header { font-size:2.2rem; padding:20px; }
-    .leds { gap:30px; }
-    .lamp { width:50px; height:75px; }
-    .btn-test { width:80%; font-size:1.2rem; padding:15px 25px; }
+  @media screen and (max-width: 768px) {
+    header h1 {
+      font-size: 2rem;
+    }
+    
+    .grid {
+      grid-template-columns: 1fr;
+      gap: 16px;
+    }
+    
+    .card {
+      padding: 20px;
+    }
+    
+    .card p {
+      font-size: 2rem;
+    }
+    
+    .leds {
+      gap: 40px;
+      padding: 30px 10px;
+    }
+    
+    .lamp {
+      width: 60px;
+      height: 90px;
+    }
+    
+    .lamp::after {
+      width: 28px;
+      height: 45px;
+    }
+    
+    .led-section {
+      padding: 24px;
+    }
+    
+    .btn-test {
+      width: 100%;
+      max-width: 300px;
+      padding: 14px 32px;
+      font-size: 1rem;
+    }
   }
-  @media screen and (max-width:480px){
-    header { font-size:1.8rem; padding:15px; }
-    .lamp { width:40px; height:60px; }
-    .card h2 { font-size:1.4rem; }
-    .card p { font-size:1.6rem; }
-    .btn-test { font-size:1rem; padding:12px 20px; }
+  
+  @media screen and (max-width: 480px) {
+    body {
+      padding: 12px;
+    }
+    
+    header {
+      padding: 24px 12px;
+      margin-bottom: 20px;
+    }
+    
+    header h1 {
+      font-size: 1.75rem;
+    }
+    
+    header p {
+      font-size: 0.875rem;
+    }
+    
+    .card h2 {
+      font-size: 1rem;
+    }
+    
+    .card p {
+      font-size: 1.75rem;
+    }
+    
+    .leds {
+      gap: 30px;
+      padding: 20px 10px;
+    }
+    
+    .lamp {
+      width: 50px;
+      height: 75px;
+    }
+    
+    .lamp::after {
+      width: 24px;
+      height: 38px;
+    }
+    
+    .lamp-label {
+      font-size: 0.75rem;
+    }
+    
+    .btn-test {
+      padding: 12px 24px;
+      font-size: 0.9375rem;
+    }
   }
 </style>
 </head>
 <body>
 
-<header>Smart City IoT Dashboard</header>
+<header>
+  <h1>Smart City IoT Dashboard</h1>
+  <p>Real-time monitoring and control</p>
+</header>
+
 <div class="container">
   <div class="grid">
     <div class="card">
@@ -121,18 +449,29 @@
     </div>
   </div>
 
-  <div class="leds">
-    <div class="lamp red" id="led1"></div>
-    <div class="lamp green" id="led2"></div>
-    <div class="lamp blue" id="led3"></div>
+  <div class="led-section">
+    <h2>Lamp Status Monitor</h2>
+    <div class="leds">
+      <div class="lamp-container">
+        <div class="lamp" id="led1"></div>
+        <span class="lamp-label">Lamp 1</span>
+      </div>
+      <div class="lamp-container">
+        <div class="lamp" id="led2"></div>
+        <span class="lamp-label">Lamp 2</span>
+      </div>
+      <div class="lamp-container">
+        <div class="lamp" id="led3"></div>
+        <span class="lamp-label">Lamp 3</span>
+      </div>
+    </div>
+    <button class="btn-test" onclick="window.location.href='rfid.html'">Control Lamps</button>
   </div>
-
-  <button class="btn-test" onclick="window.location.href='rfid.html'">Test LEDs</button>
 </div>
 
 <script>
   // --- MQTT Connection ---
-  const client = mqtt.connect('wss://mqtt-dashboard.com:8884/mqtt'); // your broker
+  const client = mqtt.connect('wss://mqtt-dashboard.com:8884/mqtt');
   const topics = {
     temp:'master/temp',
     hum:'master/hum',
@@ -146,20 +485,72 @@
   const maxPoints = 30;
 
   // --- Chart.js ---
+  const chartOptions = {
+    responsive: true,
+    maintainAspectRatio: true,
+    animation: { duration: 0 },
+    plugins: {
+      legend: { display: false }
+    },
+    scales: {
+      x: { display: false },
+      y: { 
+        beginAtZero: true,
+        grid: { color: 'rgba(0, 0, 0, 0.05)' },
+        ticks: { color: '#718096' }
+      }
+    }
+  };
+
   const tempChart = new Chart(document.getElementById('tempChart').getContext('2d'), {
     type:'line',
-    data:{labels:[], datasets:[{label:'°C',data:[],borderColor:'#f00',backgroundColor:'rgba(255,0,0,0.2)',tension:0.4}]},
-    options:{responsive:true, maintainAspectRatio:true, animation:{duration:0}, scales:{x:{display:false},y:{beginAtZero:true}}}
+    data:{
+      labels:[],
+      datasets:[{
+        label:'°C',
+        data:[],
+        borderColor:'#f56565',
+        backgroundColor:'rgba(245, 101, 101, 0.1)',
+        borderWidth: 2,
+        tension:0.4,
+        fill: true
+      }]
+    },
+    options: chartOptions
   });
+
   const humChart = new Chart(document.getElementById('humChart').getContext('2d'), {
     type:'line',
-    data:{labels:[], datasets:[{label:'%',data:[],borderColor:'#0ff',backgroundColor:'rgba(0,255,255,0.2)',tension:0.4}]},
-    options:{responsive:true, maintainAspectRatio:true, animation:{duration:0}, scales:{x:{display:false},y:{beginAtZero:true}}}
+    data:{
+      labels:[],
+      datasets:[{
+        label:'%',
+        data:[],
+        borderColor:'#4299e1',
+        backgroundColor:'rgba(66, 153, 225, 0.1)',
+        borderWidth: 2,
+        tension:0.4,
+        fill: true
+      }]
+    },
+    options: chartOptions
   });
+
   const lightChart = new Chart(document.getElementById('lightChart').getContext('2d'), {
     type:'line',
-    data:{labels:[], datasets:[{label:'lx',data:[],borderColor:'#ff0',backgroundColor:'rgba(255,255,0,0.2)',tension:0.4}]},
-    options:{responsive:true, maintainAspectRatio:true, animation:{duration:0}, scales:{x:{display:false},y:{beginAtZero:true}}}
+    data:{
+      labels:[],
+      datasets:[{
+        label:'lx',
+        data:[],
+        borderColor:'#ecc94b',
+        backgroundColor:'rgba(236, 201, 75, 0.1)',
+        borderWidth: 2,
+        tension:0.4,
+        fill: true
+      }]
+    },
+    options: chartOptions
   });
 
   client.on('connect', ()=>{ Object.values(topics).forEach(t=>client.subscribe(t)); });
